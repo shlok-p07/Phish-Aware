@@ -1,4 +1,8 @@
 fastapi>=0.115,<1.0
+# FastAPI's built-in telemetry calls opentelemetry's get_logger(name, version, provider), and
+# opentelemetry-api 1.46.0 changed that signature, so every request raises TypeError (52 tests
+# failed in CI on 2026-12-04). Lift this cap once a FastAPI release supports 1.46.
+opentelemetry-api<1.46
 uvicorn[standard]>=0.32,<1.0
 pydantic>=2.9,<3.0
 pydantic-settings>=2.6,<3.0
