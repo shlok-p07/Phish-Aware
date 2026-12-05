@@ -1,15 +1,10 @@
 # PhishAware
 
-**A gamified phishing-awareness platform that trains employees against
-AI-generated, role-specific attack scenarios, and proves the training
-worked with real analytics.**
+Adaptive phishing-awareness training: LLM-generated, role-specific attacks and an ML awareness score, deployed on AWS with CDK.
 
-![Next.js](https://img.shields.io/badge/Next.js_15-000000?logo=next.js&logoColor=white)
-![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
-![Bun](https://img.shields.io/badge/Bun-000000?logo=bun&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?logo=tailwindcss&logoColor=white)
+[![CI](https://github.com/shlok-p07/Phish-Aware/actions/workflows/ci.yml/badge.svg)](https://github.com/shlok-p07/Phish-Aware/actions/workflows/ci.yml)
+
+**Live:** [phish-aware.tech](https://phish-aware.tech)
 
 Most security-awareness training is a slideshow once a year. PhishAware drops
 people into a realistic, fully simulated inbox, has them judge whether a
