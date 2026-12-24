@@ -666,6 +666,8 @@ export interface LeaderboardEntry {
   xp: number;
   level: Level;
   isCurrentUser: boolean;
+  /** How many people this ranking is out of. The response carries at most the top twenty (plus the caller at their real rank when they fall below that), so the list length is not the cohort size. */
+  cohortSize?: number;
 }
 
 export type RiskLevel = typeof RiskLevel[keyof typeof RiskLevel];

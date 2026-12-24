@@ -1,4 +1,5 @@
 import { usersCollection, attemptsCollection } from "@/db";
+import { currentStreak } from "@/server/streak";
 import { GetDashboardResponse } from "@/api-zod";
 import { xpProgress } from "@/server/leveling";
 import { taxonomyPerformanceAreas } from "@/server/attackProfileSelector";
@@ -49,7 +50,7 @@ export const GET = withErrorHandling(async () => {
       xp: user.xp,
       xpToNextLevel,
       xpIntoLevel,
-      streak: user.streak,
+      streak: currentStreak(user.lastActiveDate, user.streak),
       strengths,
       focusAreas,
       badges: user.badges,

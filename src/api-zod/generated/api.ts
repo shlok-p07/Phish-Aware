@@ -580,7 +580,8 @@ export const GetLeaderboardResponseItem = zod.object({
   "name": zod.string(),
   "xp": zod.number().int(),
   "level": zod.enum(['beginner', 'intermediate', 'advanced']),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "cohortSize": zod.number().int().optional().describe('How many people this ranking is out of. The response carries at most the top twenty (plus the caller at their real rank when they fall below that), so the list length is not the cohort size.')
 })
 export const GetLeaderboardResponse = zod.array(GetLeaderboardResponseItem)
 

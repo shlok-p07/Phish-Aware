@@ -103,10 +103,32 @@ describe("GET /api/leaderboard", () => {
     expect(rows.find((r) => r.name === "Other")!.isCurrentUser).toBe(false);
   });
 
-  it("returns at most twenty entries", async () => {
+  it("returns the top twenty, plus the caller at their real rank below that", async () => {
+    // Below twentieth the caller used to have no row, so their standing vanished.
     fakeDbState.users.push(user("Me", 1, ORG_A, { _id: ME }));
     for (let i = 0; i < 30; i++) fakeDbState.users.push(user(`U${i}`, 100 + i, ORG_A));
-    expect((await ranking()).rows).toHaveLength(20);
+    const { rows } = await ranking();
+    expect(rows).toHaveLength(21);
+    expect(rows.filter((r) => !r.isCurrentUser)).toHaveLength(20);
+    expect(rows.at(-1)).toMatchObject({ name: "Me", rank: 31, isCurrentUser: true });
+  });
+
+  it("does not repeat the caller when they are already in the top twenty", async () => {
+    fakeDbState.users.push(user("Me", 1000, ORG_A, { _id: ME }));
+    for (let i = 0; i < 30; i++) fakeDbState.users.push(user(`U${i}`, 100 + i, ORG_A));
+    const { rows } = await ranking();
+    expect(rows).toHaveLength(20);
+    expect(rows.filter((r) => r.isCurrentUser)).toHaveLength(1);
+  });
+
+  // The page computed "Top X%" from the list length, capped at twenty, so 5th
+  // of 100 read as Top 25%.
+  it("reports the size of the whole cohort, not of the list", async () => {
+    fakeDbState.users.push(user("Me", 500, ORG_A, { _id: ME }));
+    for (let i = 0; i < 99; i++) fakeDbState.users.push(user(`U${i}`, i, ORG_A));
+    const res = await GET(new NextRequest("http://localhost/api/leaderboard"));
+    const rows = (await res.json()) as { cohortSize: number }[];
+    expect(rows[0]!.cohortSize).toBe(100);
   });
 
   describe("department scoping", () => {

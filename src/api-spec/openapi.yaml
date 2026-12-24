@@ -2246,6 +2246,12 @@ components:
           $ref: "#/components/schemas/Level"
         isCurrentUser:
           type: boolean
+        cohortSize:
+          type: integer
+          description: >-
+            How many people this ranking is out of. The response carries at most
+            the top twenty (plus the caller at their real rank when they fall
+            below that), so the list length is not the cohort size.
 
     OrgRole:
       type: string
