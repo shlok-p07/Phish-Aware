@@ -22,22 +22,32 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   // Only the scenarios this submission actually answers. Reading the whole
   // collection to resolve a dozen ids grew with the generated pool on every
   // onboarding submit.
-  const answered = [...new Set(body.answers.map((a) => a.scenarioId))]
+  //
+  // Each question counts once, and only diagnostic questions count. The score
+  // sets a starting level, and it used to accept anything: five copies of one
+  // known practice phish scored 5 of 5 and placed the caller as advanced.
+  const firstAnswers = new Map<string, boolean>();
+  for (const a of body.answers) {
+    if (!firstAnswers.has(a.scenarioId)) firstAnswers.set(a.scenarioId, a.verdict);
+  }
+  const answered = [...firstAnswers.keys()]
     .map(toObjectId)
     .filter((id): id is ObjectId => id !== null);
   const scenarios = answered.length
-    ? await (await scenariosCollection()).find({ _id: { $in: answered } }).toArray()
+    ? await (await scenariosCollection())
+        .find({ _id: { $in: answered }, isOnboarding: true })
+        .toArray()
     : [];
   const scenarioMap = new Map(scenarios.map((s) => [s._id.toString(), s]));
 
   let correctCount = 0;
-  for (const answer of body.answers) {
-    const scenario = scenarioMap.get(answer.scenarioId);
-    if (scenario && scenario.isPhish === answer.verdict) {
+  for (const [scenarioId, verdict] of firstAnswers) {
+    const scenario = scenarioMap.get(scenarioId);
+    if (scenario && scenario.isPhish === verdict) {
       correctCount++;
     }
   }
-  const totalCount = body.answers.length;
+  const totalCount = firstAnswers.size;
   const accuracy = totalCount > 0 ? correctCount / totalCount : 0;
 
   // The ML score selects both the initial level and generated-scenario
@@ -68,10 +78,10 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     }
   }
 
-  const level = levelForAwarenessScore(phishingAwarenessScore);
+  const placedLevel = levelForAwarenessScore(phishingAwarenessScore);
   // Existing gameplay promotes users from XP thresholds. Initializing XP at
   // the assigned level's floor prevents the first attempt from demoting them.
-  const startingXp = minimumXpForLevel(level);
+  const startingXp = minimumXpForLevel(placedLevel);
 
   const users = await usersCollection();
 
@@ -86,8 +96,16 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   // org to assign them, keep answering for themselves.
   const assigned = await users.findOne(
     { _id: userId },
-    { projection: { orgId: 1, department: 1 } },
+    { projection: { orgId: 1, department: 1, onboardingCompleted: 1, level: 1 } },
   );
+  // Placement happens once. A retake still records its answers and refreshes
+  // the awareness score, but it used to overwrite xp with the new level's
+  // floor, so somebody at 2000 XP who retook the diagnostic dropped to 400 --
+  // or anyone could jump to an advanced floor by resubmitting.
+  const firstCompletion = assigned?.onboardingCompleted !== true;
+  const level = firstCompletion
+    ? placedLevel
+    : ((assigned?.level ?? placedLevel) as typeof placedLevel);
   const orgAssignedDepartment =
     assigned?.orgId != null && assigned.department != null
       ? assigned.department
@@ -97,8 +115,7 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     { _id: userId },
     {
       $set: {
-        xp: startingXp,
-        level,
+        ...(firstCompletion ? { xp: startingXp, level } : {}),
         onboardingCompleted: true,
         phishingAwarenessScore,
         phishingAwarenessModelVersion,

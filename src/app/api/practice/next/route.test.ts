@@ -38,7 +38,12 @@ function seedMe(orgId: ObjectId | null) {
   fakeSessionState.userId = ME;
 }
 
-function seedScenario(label: string, orgId: ObjectId | null, vector = "email") {
+function seedScenario(
+  label: string,
+  orgId: ObjectId | null,
+  vector = "email",
+  extra: Record<string, unknown> = {},
+) {
   const id = new ObjectId();
   fakeDbState.scenarios.push({
     _id: id,
@@ -55,6 +60,11 @@ function seedScenario(label: string, orgId: ObjectId | null, vector = "email") {
     attachments: [],
     cues: [],
     source: "ai_generated",
+    // Written for anyone unless a test says otherwise. An untagged generated
+    // row is a legacy one and is deliberately not served; see the department
+    // tests below.
+    targetRoles: [],
+    ...extra,
   });
   return label;
 }
@@ -211,6 +221,43 @@ describe("GET /api/practice/next channel restrictions", () => {
     expect((await res.json()).vector).toBe("sms");
   });
 
+  // The practice page sends ?vector=mixed by default, never no parameter, so
+  // this is the case members actually hit. "mixed" used to bypass the policy.
+  it("draws only from the allowed channels on Mixed, which the page sends", async () => {
+    seedMe(ORG);
+    seedOrg(["sms"]);
+    for (const v of ["email", "sms", "voice", "qr", "social", "web"]) seedScenario(`${v} one`, ORG, v);
+
+    for (let i = 0; i < 20; i++) {
+      expect((await (await served("mixed")).json()).vector).toBe("sms");
+    }
+  });
+
+  it("steers Mixed toward an open campaign's channel", async () => {
+    seedMe(ORG);
+    seedOrg([]);
+    for (const v of ["email", "sms", "voice", "qr", "social", "web"]) seedScenario(`${v} one`, ORG, v);
+    const campaignId = new ObjectId();
+    fakeDbState.campaigns.push({
+      _id: campaignId,
+      orgId: ORG,
+      name: "Vishing week",
+      requiredScenarios: 5,
+      focus: { vectors: ["voice"], minDifficulty: 1, cues: [] },
+    });
+    fakeDbState.assignments.push({
+      _id: new ObjectId(),
+      campaignId,
+      userId: ME,
+      orgId: ORG,
+      createdAt: new Date(),
+    });
+
+    for (let i = 0; i < 20; i++) {
+      expect((await (await served("mixed")).json()).vector).toBe("voice");
+    }
+  });
+
   it("places no restriction when the organisation has set none", async () => {
     seedMe(ORG);
     seedOrg([]);
@@ -226,5 +273,53 @@ describe("GET /api/practice/next channel restrictions", () => {
 
     const body = await (await served("voice")).json();
     expect(body.vector).toBe("voice");
+  });
+});
+
+describe("GET /api/practice/next department targeting", () => {
+  beforeEach(() => {
+    resetFakeDbState();
+    resetFakeSessionState();
+    resetFakeGeneratorState();
+  });
+
+  // The reported bug: a Finance learner (seedMe) kept getting scenarios that had
+  // been generated for an engineer in the same organisation.
+  it("never serves a scenario generated for another department", async () => {
+    seedMe(ORG);
+    seedScenario("for engineering", ORG, "email", { targetRoles: ["Engineering"] });
+
+    const res = await served();
+    expect(res.status).toBe(404);
+  });
+
+  it("serves a scenario generated for the learner's own department", async () => {
+    seedMe(ORG);
+    seedScenario("for engineering", ORG, "email", { targetRoles: ["Engineering"] });
+    seedScenario("for finance", ORG, "email", { targetRoles: ["finance"] });
+
+    for (let i = 0; i < 10; i++) {
+      const body = await (await served()).json();
+      expect(body.subject).toBe("for finance");
+    }
+  });
+
+  it("keeps department-tagged library scenarios away from other departments", async () => {
+    seedMe(null);
+    seedScenario("help desk", null, "voice", { source: "library", targetRoles: ["IT"] });
+    seedScenario("anyone", null, "voice", { source: "library", targetRoles: undefined });
+
+    for (let i = 0; i < 10; i++) {
+      const body = await (await served("voice")).json();
+      expect(body.subject).toBe("anyone");
+    }
+  });
+
+  it("does not serve generated scenarios that predate audience tagging", async () => {
+    seedMe(ORG);
+    seedScenario("legacy", ORG, "email", { targetRoles: undefined });
+
+    const res = await served();
+    expect(res.status).toBe(404);
   });
 });

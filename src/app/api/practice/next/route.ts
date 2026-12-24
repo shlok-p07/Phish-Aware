@@ -20,6 +20,7 @@ import { activeFocusFor } from "@/server/assignedFocus";
 import { dueCues } from "@/server/reviewSchedule";
 import { workspaceForMember } from "@/server/orgWorkspace";
 import { personalizeScenario } from "@/server/personalize";
+import { servesDepartment } from "@/server/scenarioAudience";
 import {
   selectScenario,
   targetDifficulty,
@@ -126,7 +127,13 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
   const isAllowed = (v: VectorPreference | undefined) =>
     v === undefined || v === "mixed" || allowedVectors.length === 0 || allowedVectors.includes(v);
 
-  const requestedPreference = isAllowed(vectorPreference) ? vectorPreference : undefined;
+  // "mixed" is no preference, and has to be treated as one. The practice page
+  // sends it by default, and passing it through as an explicit choice meant
+  // pickVector("mixed") drew from all six channels -- so an email-only
+  // organisation's members got SMS and voice -- and a campaign's channel never
+  // steered anything, because steering only applied when nothing was asked for.
+  const requestedPreference =
+    vectorPreference !== "mixed" && isAllowed(vectorPreference) ? vectorPreference : undefined;
   const steerable = allowedVectors.length > 0
     ? focusedVectors.filter((v) => allowedVectors.includes(v as PracticeVector))
     : focusedVectors;
@@ -181,9 +188,14 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
   const orgScope = user?.orgId
     ? { $or: [{ orgId: null }, { orgId: user.orgId }] }
     : { orgId: null };
-  const pool = await scenarios
-    .find({ vector, isOnboarding: false, ...orgScope })
-    .toArray();
+  // Department is applied here, after the query, not only in the generation
+  // prompt: the pool is shared, so without this a learner in HR was served
+  // whatever had been generated for an engineer in the same organisation. The
+  // whole vector is already read into memory, so filtering here costs nothing.
+  const department = user?.department ?? null;
+  const pool = (
+    await scenarios.find({ vector, isOnboarding: false, ...orgScope }).toArray()
+  ).filter((s) => servesDepartment(s, department));
   let candidates: ScenarioDoc[] = pool.filter((s) => !attemptedIds.has(s._id.toString()));
 
   // Someone who has worked through everything used to wait on a live two-stage

@@ -131,8 +131,17 @@ describe("the @/db fake's query semantics", () => {
     const id = new ObjectId();
     fakeDbState.users.push({ _id: id, xp: 1 } as never);
     const users = await collection();
-    await expect(users.updateOne({ _id: id }, { $inc: { xp: 1 } } as never)).rejects.toThrow(
-      /\$inc/,
-    );
+    await expect(
+      users.updateOne({ _id: id }, { $push: { badges: "x" } } as never),
+    ).rejects.toThrow(/\$push/);
+  });
+
+  it("applies $inc, starting a missing field at 0 as Mongo does", async () => {
+    const id = new ObjectId();
+    fakeDbState.users.push({ _id: id, xp: 10 } as never);
+    const users = await collection();
+    await users.updateOne({ _id: id }, { $inc: { xp: 5, streak: 1 } } as never);
+    const after = await users.findOneAndUpdate({ _id: id }, { $inc: { xp: -3 } } as never);
+    expect(after).toMatchObject({ xp: 12, streak: 1 });
   });
 });

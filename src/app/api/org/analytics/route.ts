@@ -25,7 +25,18 @@ export const GET = withErrorHandling(async () => {
   });
 
   const n = active.length || 1;
-  const avgAccuracy = Math.round(perMember.reduce((sum, m) => sum + m.accuracy, 0) / n);
+  // Accuracy is averaged over people who have practised. Someone with no
+  // attempts has no accuracy, not 0% of it: averaging them in showed an org
+  // where two people practised at 90% as 18%. Their absence is what
+  // participationRate reports, and they still count as at-risk below.
+  const practised = active.map((m) => (stats.get(m._id.toString())?.totalAttempts ?? 0) > 0);
+  const meanOfPractised = (rows: { accuracy: number }[], flags: boolean[]) => {
+    const scored = rows.filter((_, i) => flags[i]);
+    return scored.length === 0
+      ? 0
+      : Math.round(scored.reduce((sum, m) => sum + m.accuracy, 0) / scored.length);
+  };
+  const avgAccuracy = meanOfPractised(perMember, practised);
   const atRisk = perMember.filter((m) => m.risk === "high").length;
   const riskBands = {
     low: perMember.filter((m) => m.risk === "low").length,
@@ -45,18 +56,21 @@ export const GET = withErrorHandling(async () => {
   // handling invoices at 40% while the org sits at a comfortable 80%. Members
   // with no department assigned are kept as their own group rather than
   // dropped, so the numbers still reconcile with activeCount.
-  const byDepartment = new Map<string | null, { accuracy: number; risk: string }[]>();
+  const byDepartment = new Map<
+    string | null,
+    { accuracy: number; risk: string; practised: boolean }[]
+  >();
   active.forEach((m, i) => {
     const key = m.department ?? null;
     const group = byDepartment.get(key) ?? [];
-    group.push(perMember[i]);
+    group.push({ ...perMember[i]!, practised: practised[i]! });
     byDepartment.set(key, group);
   });
   const perDepartment = [...byDepartment.entries()]
     .map(([department, group]) => ({
       department,
       memberCount: group.length,
-      avgAccuracy: Math.round(group.reduce((sum, m) => sum + m.accuracy, 0) / group.length),
+      avgAccuracy: meanOfPractised(group, group.map((m) => m.practised)),
       atRisk: group.filter((m) => m.risk === "high").length,
     }))
     // Worst first: the point of the breakdown is to surface where to intervene.

@@ -1,11 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "next-themes";
+import { ThemeProvider, useTheme } from "next-themes";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toaster";
 import { AccessibilityProvider } from "@/hooks/use-accessibility";
+
+/**
+ * Mobile browser chrome colour, kept on the theme actually showing.
+ *
+ * layout.tsx ships the dark value, matching the default theme. It used to pick
+ * by prefers-color-scheme, which stopped being right once the default became
+ * dark regardless of OS: a phone in light mode would draw a pale address bar
+ * over a dark page. These must track --background in globals.css.
+ */
+const THEME_COLOR = { light: "#f9fafb", dark: "#0f121a" } as const;
+
+function ThemeColorSync() {
+  const { resolvedTheme } = useTheme();
+  useEffect(() => {
+    if (resolvedTheme !== "light" && resolvedTheme !== "dark") return;
+    document
+      .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+      .forEach((meta) => meta.setAttribute("content", THEME_COLOR[resolvedTheme]));
+  }, [resolvedTheme]);
+  return null;
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -30,12 +51,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
+    // Dark until someone chooses otherwise, on every device, rather than
+    // following the OS. An explicit pick in Settings (including "System") is
+    // stored by next-themes and still wins; this only decides the first visit.
     <ThemeProvider
       attribute="class"
-      defaultTheme="system"
+      defaultTheme="dark"
       enableSystem
       disableTransitionOnChange
     >
+      <ThemeColorSync />
       <AccessibilityProvider>
         <QueryClientProvider client={queryClient}>
           <TooltipProvider>

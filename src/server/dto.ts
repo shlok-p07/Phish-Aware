@@ -1,4 +1,5 @@
 import type { UserDoc } from "@/db";
+import { currentStreak } from "./streak";
 
 export function toUserDto(user: UserDoc) {
   return {
@@ -15,7 +16,7 @@ export function toUserDto(user: UserDoc) {
     isGuest: user.isGuest,
     level: user.level as "beginner" | "intermediate" | "advanced",
     xp: user.xp,
-    streak: user.streak,
+    streak: currentStreak(user.lastActiveDate, user.streak),
     badges: user.badges,
     // Heads up: `users.calibrationScore` is written once at signup and never
     // updated, so this reports 0 for every real user. Kept on the DTO because

@@ -554,6 +554,8 @@ export interface AttemptResult {
   explanation: string;
   calibrationNote: string;
   xpAwarded: number;
+  /** True when the learner had already attempted this scenario. The attempt is still graded and recorded, but points are awarded only on a scenario's first attempt, so xpAwarded is 0. */
+  repeat?: boolean;
   totalXp: number;
   level: Level;
   leveledUp: boolean;
@@ -666,6 +668,8 @@ export interface LeaderboardEntry {
   xp: number;
   level: Level;
   isCurrentUser: boolean;
+  /** How many people this ranking is out of. The response carries at most the top twenty (plus the caller at their real rank when they fall below that), so the list length is not the cohort size. */
+  cohortSize?: number;
 }
 
 export type RiskLevel = typeof RiskLevel[keyof typeof RiskLevel];

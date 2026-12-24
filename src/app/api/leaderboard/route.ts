@@ -34,6 +34,9 @@ function parseScope(raw: string | null): LeaderboardScope | null {
  * tenant. Such a caller is ranked against the seeded demo fixtures and
  * themselves, which keeps the board populated without disclosing anybody.
  */
+/** How many of the top of the ranking are listed. */
+const LEADERBOARD_SIZE = 20;
+
 export const GET = withErrorHandling(async (req: NextRequest) => {
   const currentUserId = await requireUserId();
   const users = await usersCollection();
@@ -65,7 +68,11 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
       : { isDemo: { $ne: true } }),
   };
 
-  const ranked = await users.find(filter).sort({ xp: -1 }).limit(20).toArray();
+  const ranked = await users.find(filter).sort({ xp: -1 }).limit(LEADERBOARD_SIZE).toArray();
+  // The page used to work out standing from the length of this list, which is
+  // capped -- 5th of 100 read as "Top 25%" -- and anyone below twentieth had no
+  // row of their own, so their standing simply disappeared.
+  const cohortSize = await users.countDocuments(filter);
 
   const entries = ranked.map((u, i) => ({
     rank: i + 1,
@@ -73,6 +80,23 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
     xp: u.xp,
     level: u.level as "beginner" | "intermediate" | "advanced",
     isCurrentUser: u._id.equals(currentUserId),
+    cohortSize,
   }));
+
+  // Below the top twenty, the caller still sees where they stand: their own row,
+  // at the rank everyone above them puts them at.
+  const listed = entries.some((e) => e.isCurrentUser);
+  const meInCohort = me && (scope === "organization" || me.department === department);
+  if (!listed && me && meInCohort && me.status !== "disabled") {
+    const above = await users.countDocuments({ ...filter, xp: { $gt: me.xp } });
+    entries.push({
+      rank: above + 1,
+      name: me.name,
+      xp: me.xp,
+      level: me.level as "beginner" | "intermediate" | "advanced",
+      isCurrentUser: true,
+      cohortSize,
+    });
+  }
   return json(parseResponse(GetLeaderboardResponse, entries));
 });

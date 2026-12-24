@@ -167,11 +167,12 @@ export const POST = withErrorHandling(
                 status: "active",
                 lastLoginAt: now,
                 updatedAt: now,
-                // Only when the invitation pins one, and only if they haven't
-                // already told us themselves on the survey.
-                ...(invitation.department && !caller.department
-                  ? { department: invitation.department }
-                  : {}),
+                // The invitation's department wins over what they told the
+                // survey as a self-signup user. It is an administrative
+                // assignment (see onboarding/submit, which enforces the same
+                // rule): letting the old answer stand left someone invited into
+                // Finance practising, ranked and campaigned as Engineering.
+                ...(invitation.department ? { department: invitation.department } : {}),
               },
             },
             { session: dbSession, returnDocument: "after" },

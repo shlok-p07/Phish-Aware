@@ -156,3 +156,37 @@ describe("GET /api/org/analytics number shape", () => {
     expect(body.perMember[0].accuracy).toBe(67);
   });
 });
+
+describe("GET /api/org/analytics averages", () => {
+  beforeEach(() => {
+    resetFakeDbState();
+    resetFakeSessionState();
+    seedAdmin();
+  });
+
+  // Ten members, two of whom practised at 90%. Averaging the eight with no
+  // attempts in as 0% reported the org at 18%.
+  it("averages accuracy over the people who have practised", async () => {
+    seedMember("A", "Finance", 9, 10);
+    seedMember("B", "Finance", 9, 10);
+    for (let i = 0; i < 8; i++) seedMember(`idle ${i}`, "Finance", 0, 0);
+
+    const res = await GET();
+    const body = await res.json();
+
+    expect(body.avgAccuracy).toBe(90);
+    expect(body.participationRate).toBe(20);
+    expect(body.perDepartment[0].avgAccuracy).toBe(90);
+    expect(body.perDepartment[0].memberCount).toBe(10);
+    // Not having practised is still unproven, so still counted as at risk.
+    expect(body.atRisk).toBe(8);
+  });
+
+  it("reports 0 for a department where nobody has practised yet", async () => {
+    seedMember("idle", "Legal", 0, 0);
+
+    const body = await (await GET()).json();
+    expect(body.perDepartment[0].avgAccuracy).toBe(0);
+  });
+});
+

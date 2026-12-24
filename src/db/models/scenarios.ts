@@ -38,6 +38,11 @@ export interface ScenarioDoc extends SpecConventions {
   emotionalLevers?: PersuasionTacticId[];
   attackType?: AttackTypeId;
   source?: "library" | "ai_generated";
+  /**
+   * Departments this scenario is written for; empty means anyone. Absent on
+   * rows written before audience tagging. See src/server/scenarioAudience.ts.
+   */
+  targetRoles?: string[];
 }
 
 // orgId defaults to null (global library scenario) when omitted by callers.

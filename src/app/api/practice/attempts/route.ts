@@ -30,6 +30,14 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   if (!user) {
     return error(401, "Not authenticated");
   }
+  // The same ownership rule practice/next serves by: the shared library, or
+  // content generated for the caller's own organisation. Anything else is
+  // reported as not found rather than graded -- grading returns the answer and
+  // its explanation, and it is not this caller's material to be scored on.
+  const inScope = scenario.orgId == null || (user.orgId != null && scenario.orgId.equals(user.orgId));
+  if (!inScope) {
+    return error(404, "Scenario not found");
+  }
 
   const graded = gradeAttempt(scenario, body.verdict, body.selectedCues as CueId[], body.confidence);
 
@@ -38,6 +46,15 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   // own "earlier" correct answer, and first_catch could never be earned.
   const hadCorrectAttempt =
     (await attempts.findOne({ userId: user._id, correct: true })) !== null;
+  // Points are for a scenario's first attempt only. They are what the
+  // leaderboard ranks colleagues by, and a scenario could be posted again and
+  // again for +15 each time, so the ranking measured persistence at replaying,
+  // not judgement. A repeat is still graded, recorded and fed into review --
+  // practice resurfaces seen scenarios once someone has worked through the
+  // pool, and that practice still counts -- it just earns nothing.
+  const repeat =
+    (await attempts.findOne({ userId: user._id, scenarioId: scenario._id })) !== null;
+  const xpAwarded = repeat ? 0 : graded.xpAwarded;
   const id = new ObjectId();
   await attempts.insertOne({
     _id: id,
@@ -58,7 +75,8 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     caughtCues: graded.caughtCues,
     explanation: graded.explanation,
     calibrationNote: graded.calibrationNote,
-    xpAwarded: graded.xpAwarded,
+    // What was actually credited, so the history adds up to the total.
+    xpAwarded,
     // Snapshot server-owned taxonomy from the scenario so adaptive history
     // remains usable even if scenario metadata changes later.
     leversPresent: scenario.emotionalLevers ?? [],
@@ -85,10 +103,6 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const newStreak = computeStreak(user.lastActiveDate, todayIso, user.streak);
-  const newXp = user.xp + graded.xpAwarded;
-  const oldLevel = levelForXp(user.xp);
-  const newLevel = levelForXp(newXp);
-  const leveledUp = newLevel !== oldLevel;
 
   const badgesEarned: string[] = [];
   const existingBadges = new Set(user.badges);
@@ -103,19 +117,29 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   }
   const updatedBadges = [...user.badges, ...badgesEarned.filter((b) => !existingBadges.has(b))];
 
-  await users.updateOne(
+  // $inc, not a read-modify-write: two submissions in flight together (a double
+  // click, two tabs) each read the same starting xp and the second write
+  // discarded the first's points.
+  const updated = await users.findOneAndUpdate(
     { _id: user._id },
     {
+      $inc: { xp: xpAwarded },
       $set: {
-        xp: newXp,
-        level: newLevel,
         streak: newStreak,
         lastActiveDate: todayIso,
         badges: updatedBadges,
         updatedAt: new Date(),
       },
     },
+    { returnDocument: "after" },
   );
+  const newXp = updated?.xp ?? user.xp + xpAwarded;
+  const oldLevel = levelForXp(newXp - xpAwarded);
+  const newLevel = levelForXp(newXp);
+  const leveledUp = newLevel !== oldLevel;
+  if (updated?.level !== newLevel) {
+    await users.updateOne({ _id: user._id }, { $set: { level: newLevel } });
+  }
 
   return json(
     parseResponse(SubmitAttemptResponse, {
@@ -126,7 +150,8 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
       falseCues: graded.falseCues,
       explanation: graded.explanation,
       calibrationNote: graded.calibrationNote,
-      xpAwarded: graded.xpAwarded,
+      xpAwarded,
+      repeat,
       totalXp: newXp,
       level: newLevel,
       leveledUp,

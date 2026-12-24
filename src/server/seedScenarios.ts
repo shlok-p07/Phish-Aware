@@ -615,6 +615,11 @@ export const SEED_SCENARIOS: SeedScenario[] = [
   // identical, for the reason given above the legitimate-mail block: a help
   // desk that refuses every caller is as broken as one that verifies nobody,
   // and the skill being trained is telling them apart rather than refusing.
+  //
+  // Each carries targetRoles. They are written from a seat most learners do not
+  // sit in -- "You are the IT help desk", "add me to the private repo" -- and
+  // served to everyone they read as somebody else's job, which is how picking a
+  // non-engineering department came to look like it changed nothing.
   {
     vector: "voice",
     isPhish: true,
@@ -652,6 +657,7 @@ export const SEED_SCENARIOS: SeedScenario[] = [
     ],
     difficulty: 4,
     isOnboarding: false,
+    targetRoles: ["IT"],
   },
   {
     vector: "voice",
@@ -670,6 +676,7 @@ export const SEED_SCENARIOS: SeedScenario[] = [
     cues: [],
     difficulty: 3,
     isOnboarding: false,
+    targetRoles: ["IT"],
   },
   {
     vector: "social",
@@ -702,6 +709,7 @@ export const SEED_SCENARIOS: SeedScenario[] = [
     ],
     difficulty: 4,
     isOnboarding: false,
+    targetRoles: ["Engineering", "IT"],
   },
   {
     vector: "social",
@@ -715,5 +723,6 @@ export const SEED_SCENARIOS: SeedScenario[] = [
     cues: [],
     difficulty: 3,
     isOnboarding: false,
+    targetRoles: ["Engineering", "IT"],
   },
 ];

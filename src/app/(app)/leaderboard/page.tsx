@@ -38,7 +38,9 @@ export default function LeaderboardPage() {
     );
   }
 
-  const total = leaderboard.length;
+  // The cohort, not the list: the list stops at the top twenty (plus you), so
+  // its length made 5th of 100 read as "Top 25%".
+  const total = leaderboard[0]?.cohortSize ?? leaderboard.length;
   const me = leaderboard.find((e) => e.isCurrentUser);
   // Percentile: share of the cohort you rank at or above. Rank 1 → 100th (top of team).
   const percentile = me ? Math.round(((total - me.rank) / Math.max(1, total - 1)) * 100) : null;

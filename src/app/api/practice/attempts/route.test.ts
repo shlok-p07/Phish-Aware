@@ -105,3 +105,68 @@ describe("POST /api/practice/attempts", () => {
     expect(body.badgesEarned).not.toContain("first_catch");
   });
 });
+
+describe("POST /api/practice/attempts points", () => {
+  beforeEach(() => {
+    resetFakeDbState();
+    resetFakeSessionState();
+  });
+
+  const correct = { verdict: true, selectedCues: ["urgency_language", "sender_domain"] };
+
+  it("awards points on a scenario's first attempt", async () => {
+    seed();
+    const body = await (await submit(correct)).json();
+
+    expect(body.repeat).toBe(false);
+    expect(body.xpAwarded).toBeGreaterThan(0);
+    expect(fakeDbState.users[0].xp).toBe(body.xpAwarded);
+    expect(body.totalXp).toBe(body.xpAwarded);
+  });
+
+  // Posting the same scenario again and again used to earn points every time,
+  // so the leaderboard could be climbed by replaying one answer.
+  it("grades and records a repeat but awards it nothing", async () => {
+    seed();
+    const first = await (await submit(correct)).json();
+    const again = await (await submit(correct)).json();
+
+    expect(again.correct).toBe(true);
+    expect(again.repeat).toBe(true);
+    expect(again.xpAwarded).toBe(0);
+    expect(fakeDbState.attempts).toHaveLength(2);
+    expect(fakeDbState.attempts[1].xpAwarded).toBe(0);
+    expect(fakeDbState.users[0].xp).toBe(first.xpAwarded);
+  });
+
+  it("refuses a scenario generated for another organisation", async () => {
+    seed();
+    fakeDbState.scenarios[0].orgId = new ObjectId();
+
+    const res = await submit(correct);
+
+    expect(res.status).toBe(404);
+    expect(fakeDbState.attempts).toHaveLength(0);
+    expect(fakeDbState.users[0].xp).toBe(0);
+  });
+
+  it("accepts a scenario generated for the learner's own organisation", async () => {
+    seed();
+    const org = new ObjectId();
+    fakeDbState.users[0].orgId = org;
+    fakeDbState.scenarios[0].orgId = org;
+
+    expect((await submit(correct)).status).toBe(200);
+  });
+
+  it("keeps the stored level in step with the points", async () => {
+    seed();
+    fakeDbState.users[0].xp = 10_000;
+    fakeDbState.users[0].level = "beginner";
+
+    const body = await (await submit(correct)).json();
+
+    expect(fakeDbState.users[0].level).toBe(body.level);
+  });
+});
+
