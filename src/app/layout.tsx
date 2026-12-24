@@ -89,12 +89,11 @@ export const viewport: Viewport = {
 	// values on notched phones; the mobile bottom nav pads itself with the
 	// bottom inset so it clears the iPhone home indicator.
 	viewportFit: "cover",
-	// These must track --background in globals.css, or mobile browser chrome
-	// shows a seam against the top of the page.
-	themeColor: [
-		{ media: "(prefers-color-scheme: light)", color: "#f9fafb" }, // hsl(210 20% 98%)
-		{ media: "(prefers-color-scheme: dark)", color: "#0f121a" }, // hsl(222 28% 8%)
-	],
+	// Must track --background in globals.css, or mobile browser chrome shows a
+	// seam against the top of the page. Dark, because dark is the default theme
+	// whatever the OS prefers; ThemeColorSync in providers.tsx swaps it to
+	// #f9fafb (hsl(210 20% 98%)) when someone picks light.
+	themeColor: "#0f121a", // hsl(222 28% 8%)
 };
 
 export default function RootLayout({

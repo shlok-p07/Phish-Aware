@@ -61,7 +61,7 @@ key, as `notification-banner.tsx` does with `getListMyNotificationsQueryKey()`.
 
 ## Theming and accessibility
 
-Dark mode comes from next-themes (`attribute="class"`, default `system`) in
+Dark mode comes from next-themes (`attribute="class"`, default `dark` on every device; Settings can switch to light or system) in
 `src/app/providers.tsx`. Colours are HSL tokens on `:root` and `.dark` in `src/app/globals.css`, exposed to Tailwind
 through `@theme inline`. Use the semantic classes (`bg-primary`, `text-muted-foreground`,
 `bg-destructive`, `bg-warning`, `bg-success`) rather than palette literals such as
