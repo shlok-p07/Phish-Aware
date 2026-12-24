@@ -45,7 +45,13 @@ const FEATURES: SurveyFeatures = {
 };
 
 function seedUser(
-  overrides: { orgId?: ObjectId | null; department?: string | null } = {},
+  overrides: {
+    orgId?: ObjectId | null;
+    department?: string | null;
+    onboardingCompleted?: boolean;
+    level?: string;
+    xp?: number;
+  } = {},
 ) {
   const id = new ObjectId();
   const user = {
@@ -71,7 +77,7 @@ function seedUser(
 
 function seedScenario(isPhish: boolean) {
   const id = new ObjectId();
-  fakeDbState.scenarios.push({ _id: id, isPhish });
+  fakeDbState.scenarios.push({ _id: id, isPhish, isOnboarding: true });
   return id.toString();
 }
 
@@ -368,3 +374,52 @@ describe("POST /api/onboarding/submit", () => {
     });
   });
 });
+
+describe("POST /api/onboarding/submit scoring integrity", () => {
+  it("does not reset the XP of somebody retaking the diagnostic", async () => {
+    // Every submission used to set xp to the placed level's floor, so a
+    // learner at 2000 XP fell back to it on a retake.
+    const user = seedUser({ onboardingCompleted: true, level: "advanced", xp: 2000 });
+    const phishingId = seedScenario(true);
+
+    const res = await postOnboarding({ answers: [{ scenarioId: phishingId, verdict: false }] });
+
+    expect(res.status).toBe(200);
+    const stored = fakeDbState.users.find((u) => u._id === user._id)!;
+    expect(stored.xp).toBe(2000);
+    expect(stored.level).toBe("advanced");
+    expect((await res.json()).level).toBe("advanced");
+  });
+
+  it("counts a question answered more than once only once", async () => {
+    seedUser();
+    const phishingId = seedScenario(true);
+    const legitimateId = seedScenario(false);
+
+    const res = await postOnboarding({
+      answers: [
+        { scenarioId: phishingId, verdict: true },
+        { scenarioId: phishingId, verdict: true },
+        { scenarioId: phishingId, verdict: true },
+        { scenarioId: legitimateId, verdict: true },
+      ],
+    });
+
+    const body = await res.json();
+    expect(body.correctCount).toBe(1);
+    expect(body.totalCount).toBe(2);
+  });
+
+  it("does not score a practice scenario submitted as a diagnostic answer", async () => {
+    seedUser();
+    const practiceId = new ObjectId();
+    fakeDbState.scenarios.push({ _id: practiceId, isPhish: true, isOnboarding: false });
+
+    const body = await (
+      await postOnboarding({ answers: [{ scenarioId: practiceId.toString(), verdict: true }] })
+    ).json();
+
+    expect(body.correctCount).toBe(0);
+  });
+});
+

@@ -721,6 +721,13 @@ export default function PracticePage() {
             <p className="pa-rise text-2xl font-display font-bold text-primary">
                 <CountUp value={result.xpAwarded} prefix="+" />
               </p>
+            {/* Without this a repeat reads as "+0" with no reason, which looks
+                like the answer was not counted at all. */}
+            {result.repeat && (
+              <p className="text-sm text-muted-foreground">
+                You&rsquo;ve practised this one before, so it earns no points. It still counts toward your review.
+              </p>
+            )}
           </div>
           {result.leveledUp && (
             <Badge className="bg-primary hover:bg-primary font-semibold px-3 py-1 text-sm shadow-sm">Level {result.level}</Badge>

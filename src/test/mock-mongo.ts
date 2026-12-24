@@ -42,7 +42,7 @@ function readPath(doc: Record<string, unknown>, path: string): unknown {
     );
 }
 
-const SUPPORTED_UPDATE_OPERATORS = new Set(["$set", "$setOnInsert"]);
+const SUPPORTED_UPDATE_OPERATORS = new Set(["$set", "$setOnInsert", "$inc"]);
 
 /**
  * Fails on an update operator this fake does not implement.
@@ -82,6 +82,14 @@ function applySet(doc: Record<string, unknown>, set: Record<string, unknown>): v
       target = target[key] as Record<string, unknown>;
     }
     target[leaf] = value;
+  }
+}
+
+/** Top-level numeric $inc, which is all the routes use. A missing field starts at 0, as in Mongo. */
+function applyInc(doc: Record<string, unknown>, inc: Record<string, unknown>): void {
+  for (const [key, by] of Object.entries(inc)) {
+    if (key.includes(".")) throw new Error("mock-mongo: dotted $inc paths are not implemented");
+    doc[key] = (typeof doc[key] === "number" ? (doc[key] as number) : 0) + Number(by);
   }
 }
 
@@ -261,13 +269,18 @@ function makeFakeCollection(docs: FakeDoc[]) {
     // looked broken while working perfectly against a real cluster.
     updateOne: async (
       filter: Record<string, unknown>,
-      update: { $set?: Record<string, unknown>; $setOnInsert?: Record<string, unknown> },
+      update: {
+        $set?: Record<string, unknown>;
+        $setOnInsert?: Record<string, unknown>;
+        $inc?: Record<string, unknown>;
+      },
       options?: { upsert?: boolean },
     ) => {
       assertSupportedUpdate(update as Record<string, unknown>);
       const doc = docs.find((d) => matches(d, filter));
       if (doc) {
         if (update.$set) applySet(doc, update.$set);
+        if (update.$inc) applyInc(doc, update.$inc);
         return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
       }
       if (!options?.upsert) {
@@ -291,11 +304,13 @@ function makeFakeCollection(docs: FakeDoc[]) {
     },
     findOneAndUpdate: async (
       filter: Record<string, unknown>,
-      update: { $set?: Record<string, unknown> },
+      update: { $set?: Record<string, unknown>; $inc?: Record<string, unknown> },
     ) => {
+      assertSupportedUpdate(update as Record<string, unknown>);
       const doc = docs.find((d) => matches(d, filter));
       if (!doc) return null;
       if (update.$set) applySet(doc, update.$set);
+      if (update.$inc) applyInc(doc, update.$inc);
       return doc;
     },
     deleteOne: async (filter: Record<string, unknown>) => {

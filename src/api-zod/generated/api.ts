@@ -470,6 +470,7 @@ export const SubmitAttemptResponse = zod.object({
   "explanation": zod.string(),
   "calibrationNote": zod.string(),
   "xpAwarded": zod.number().int(),
+  "repeat": zod.boolean().optional().describe('True when the learner had already attempted this scenario. The attempt is still graded and recorded, but points are awarded only on a scenario\'s first attempt, so xpAwarded is 0.'),
   "totalXp": zod.number().int(),
   "level": zod.enum(['beginner', 'intermediate', 'advanced']),
   "leveledUp": zod.boolean(),

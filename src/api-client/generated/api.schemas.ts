@@ -554,6 +554,8 @@ export interface AttemptResult {
   explanation: string;
   calibrationNote: string;
   xpAwarded: number;
+  /** True when the learner had already attempted this scenario. The attempt is still graded and recorded, but points are awarded only on a scenario's first attempt, so xpAwarded is 0. */
+  repeat?: boolean;
   totalXp: number;
   level: Level;
   leveledUp: boolean;
