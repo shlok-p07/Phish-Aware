@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { departmentsCollection, usersCollection, toObjectId } from "@/db";
+import { departmentsCollection, invitationsCollection, usersCollection, toObjectId } from "@/db";
 import {
   MAX_DEPARTMENT_NAME_LENGTH,
   findOrgDepartment,
@@ -61,6 +61,14 @@ export const PATCH = withErrorHandling(
       { orgId: admin.orgId, department: previousName },
       { $set: { department: name, departmentId, updatedAt: new Date() } },
     );
+    // Pending invitations carry the name too, and accepting one copies it onto
+    // the new member. Left behind, they put the invitee in a department that no
+    // longer exists: missing from every dropdown, and from campaigns aimed at
+    // the department under its new name.
+    await (await invitationsCollection()).updateMany(
+      { orgId: admin.orgId, status: "pending", department: previousName },
+      { $set: { department: name, departmentId, updatedAt: new Date() } },
+    );
 
     await recordAudit({
       orgId: admin.orgId,
@@ -102,6 +110,12 @@ export const DELETE = withErrorHandling(
     const users = await usersCollection();
     await users.updateMany(
       { orgId: admin.orgId, department: removedName },
+      { $set: { department: null, departmentId: null, updatedAt: new Date() } },
+    );
+    // And pending invitations, which would otherwise recreate the deleted
+    // department on whoever accepts them.
+    await (await invitationsCollection()).updateMany(
+      { orgId: admin.orgId, status: "pending", department: removedName },
       { $set: { department: null, departmentId: null, updatedAt: new Date() } },
     );
     await departments.deleteOne({ _id: departmentId, orgId: admin.orgId });

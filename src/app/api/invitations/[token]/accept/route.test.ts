@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "bun:test";
 import { ObjectId } from "mongodb";
 import { NextRequest } from "next/server";
 import { installMongoMock, fakeDbState, resetFakeDbState } from "@/test/mock-mongo";
-import { installSessionMock, resetFakeSessionState } from "@/test/mock-session";
+import { fakeSessionState, installSessionMock, resetFakeSessionState } from "@/test/mock-session";
 
 await installMongoMock();
 
@@ -189,5 +189,48 @@ describe("POST /api/invitations/[token]/accept", () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.code).toBe("account_exists");
+  });
+});
+
+describe("POST /api/invitations/[token]/accept department", () => {
+  // A self-signup user answered the survey as Engineering, then was invited
+  // into Finance. Their old answer used to stand, so they kept practising,
+  // ranking and being campaigned as Engineering.
+  it("puts an existing account into the department the invitation names", async () => {
+    seedOrg();
+    seedInvitation({ department: "Finance" });
+    const me = new ObjectId();
+    fakeDbState.users.push({
+      _id: me,
+      orgId: null,
+      email: "invitee@acme.test",
+      status: "active",
+      department: "Engineering",
+    });
+    fakeSessionState.userId = me;
+
+    const res = await postAccept("test-token", {});
+
+    expect(res.status).toBe(201);
+    expect(fakeDbState.users[0]!.orgId).toEqual(ORG_ID);
+    expect(fakeDbState.users[0]!.department).toBe("Finance");
+  });
+
+  it("keeps an existing account's department when the invitation names none", async () => {
+    seedOrg();
+    seedInvitation({ department: null });
+    const me = new ObjectId();
+    fakeDbState.users.push({
+      _id: me,
+      orgId: null,
+      email: "invitee@acme.test",
+      status: "active",
+      department: "Engineering",
+    });
+    fakeSessionState.userId = me;
+
+    await postAccept("test-token", {});
+
+    expect(fakeDbState.users[0]!.department).toBe("Engineering");
   });
 });

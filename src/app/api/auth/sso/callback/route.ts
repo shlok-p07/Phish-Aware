@@ -254,11 +254,10 @@ async function handleCallback(req: NextRequest): Promise<NextResponse> {
           status: "active",
           lastLoginAt: now,
           updatedAt: now,
-          // Only when the invitation pins one and they haven't already
-          // answered the survey's department question themselves.
-          ...(invitation?.department && !orphan!.department
-            ? { department: invitation.department }
-            : {}),
+          // The invitation's department wins over a self-reported one, as on
+          // the password path (invitations/[token]/accept). It is the org's
+          // assignment, not the employee's to revise.
+          ...(invitation?.department ? { department: invitation.department } : {}),
         },
       },
       { returnDocument: "after" },

@@ -56,6 +56,12 @@ function remove(id: ObjectId) {
   );
 }
 
+function seedInvite(department: string | null, status = "pending") {
+  const id = new ObjectId();
+  fakeDbState.invitations.push({ _id: id, orgId: ORG, email: `${id}@x.test`, status, department, departmentId: null });
+  return () => fakeDbState.invitations.find((i) => i._id === id);
+}
+
 describe("PATCH /api/org/departments/[id]", () => {
   beforeEach(() => {
     resetFakeDbState();
@@ -75,6 +81,21 @@ describe("PATCH /api/org/departments/[id]", () => {
     // that did not carry them would leave them pointing at nothing.
     expect(member(inIt)?.department).toBe("Finance & Treasury");
     expect(member(elsewhere)?.department).toBe("Legal");
+  });
+
+  // Accepting an invitation copies its department onto the new member, so a
+  // pending one left on the old name put the invitee somewhere that no longer
+  // exists.
+  it("carries pending invitations across, and leaves accepted ones alone", async () => {
+    const id = seedDepartment("Finance");
+    const pending = seedInvite("Finance");
+    const accepted = seedInvite("Finance", "accepted");
+
+    await rename(id, "Accounts");
+
+    expect(pending()?.department).toBe("Accounts");
+    expect(pending()?.departmentId).toEqual(id);
+    expect(accepted()?.department).toBe("Finance");
   });
 
   it("records the departmentId on members it moves", async () => {
@@ -141,6 +162,15 @@ describe("DELETE /api/org/departments/[id]", () => {
     expect(member(inIt)?.department).toBeNull();
     expect(member(inIt)?.departmentId).toBeNull();
     expect(fakeDbState.departments).toHaveLength(0);
+  });
+
+  it("unassigns pending invitations to it", async () => {
+    const id = seedDepartment("Finance");
+    const pending = seedInvite("Finance");
+
+    await remove(id);
+
+    expect(pending()?.department).toBeNull();
   });
 
   it("leaves members of other departments alone", async () => {
