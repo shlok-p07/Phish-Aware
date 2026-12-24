@@ -96,6 +96,22 @@ describe("seedIfEmpty against an already-seeded database", () => {
     expect(lessonRow(target.id)!.title).toBe(target.title);
   });
 
+  // Every database seeded before audience tagging holds the developer and
+  // help-desk scenarios untagged, and $setOnInsert alone would leave them that
+  // way -- served to every department everywhere but a fresh install.
+  it("tags an existing library scenario with its audience", async () => {
+    await seedIfEmpty();
+    const repo = () =>
+      fakeDbState.scenarios.find((s) => s.sender === "Ryan Okafor (@ryan.okafor.dev)");
+    delete repo()!.targetRoles;
+    const id = repo()!._id;
+
+    await seedIfEmpty();
+
+    expect(repo()!._id).toEqual(id);
+    expect(repo()!.targetRoles).toEqual(["Engineering", "IT"]);
+  });
+
   it("adds a library scenario that is missing without duplicating the rest", async () => {
     await seedIfEmpty();
     const before = fakeDbState.scenarios.length;

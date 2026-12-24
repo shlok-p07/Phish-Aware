@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  useGetCurrentUser,
   useListOrgMembers,
   useListOrgDepartments,
   type Vector,
@@ -52,6 +53,15 @@ export default function AdminTrainingPage() {
   const staffedDepartments = orgDepartments
     .map((d) => d.name)
     .filter((name) => members.some((m) => m.status === "active" && m.department === name));
+  // Only the channels this organisation trains on. Practice refuses the rest,
+  // so a campaign focused on one of them could never be completed and would
+  // just go overdue. Empty means no restriction.
+  const { data: me } = useGetCurrentUser();
+  const allowedVectors = me?.workspace?.practiceVectors ?? [];
+  const focusableVectors =
+    allowedVectors.length === 0
+      ? PRACTICE_VECTORS
+      : PRACTICE_VECTORS.filter((v) => (allowedVectors as readonly string[]).includes(v));
   const { data: assignments = [] } = useListOrgTraining();
   const queryClient = useQueryClient();
   const invalidateTraining = () => queryClient.invalidateQueries({ queryKey: getListOrgTrainingQueryKey() });
@@ -242,7 +252,7 @@ export default function AdminTrainingPage() {
                 <div className="space-y-2">
                   <Label className="font-semibold">Channels</Label>
                   <div className="flex flex-wrap gap-1.5">
-                    {PRACTICE_VECTORS.map((v) => (
+                    {focusableVectors.map((v) => (
                       <button
                         key={v}
                         type="button"

@@ -136,3 +136,56 @@ describe("POST /api/org/training with a department target", () => {
     expect(fakeDbState.campaigns).toHaveLength(0);
   });
 });
+
+describe("POST /api/org/training channel focus", () => {
+  beforeEach(() => {
+    resetFakeDbState();
+    resetFakeSessionState();
+    seedAdmin();
+    seedMember("A", "Finance");
+  });
+
+  function createFocused(vectors: string[]) {
+    return POST(
+      new NextRequest("http://localhost/api/org/training", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Vishing week",
+          target: "all",
+          dueDate: "2026-09-01",
+          requiredScenarios: 5,
+          focus: { vectors, minDifficulty: 1, cues: [] },
+        }),
+      }),
+    );
+  }
+
+  function seedOrg(practiceVectors: string[]) {
+    fakeDbState.organizations.push({ _id: ORG, orgId: ORG, name: "Acme", settings: { practiceVectors } });
+  }
+
+  // Practice refuses a channel the org does not train on, so a campaign focused
+  // on one sat at 0 of 5 until it went overdue.
+  it("refuses a channel the organisation does not train on", async () => {
+    seedOrg(["email"]);
+
+    const res = await createFocused(["voice"]);
+
+    expect(res.status).toBe(400);
+    expect(fakeDbState.campaigns).toHaveLength(0);
+  });
+
+  it("accepts a channel the organisation trains on", async () => {
+    seedOrg(["email", "voice"]);
+
+    const res = await createFocused(["voice"]);
+    expect(res.status).toBe(201);
+  });
+
+  it("accepts any channel when the organisation has set no restriction", async () => {
+    seedOrg([]);
+
+    expect((await createFocused(["web"])).status).toBe(201);
+  });
+});
+

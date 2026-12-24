@@ -11,6 +11,7 @@ import {
 } from "./attackProfiles";
 import type { ScenarioAttachment, ScenarioCue, ScenarioLink } from "@/db";
 import { NAME_TOKEN, normalizePlaceholders } from "./personalize";
+import { targetRolesFor } from "./scenarioAudience";
 
 /**
  * The content an LLM generation produces -- deliberately not the full
@@ -31,6 +32,7 @@ export interface GeneratedScenarioContent {
   isOnboarding: false;
   emotionalLevers: PersuasionTacticId[];
   attackType: AttackTypeId;
+  targetRoles: string[];
   source: "ai_generated";
 }
 
@@ -444,6 +446,9 @@ export async function generatePhishingScenario(
       // accepted from the LLM response.
       emotionalLevers: [params.persuasionTactic],
       attackType: params.attackType,
+      // The department the prompt was written for, so the pool can serve this
+      // only to that department rather than to whoever asks next.
+      targetRoles: targetRolesFor(params.department),
       source: "ai_generated",
     };
   } catch (err) {

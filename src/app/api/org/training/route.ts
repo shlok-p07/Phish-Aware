@@ -14,6 +14,7 @@ import { parseTrainingTarget } from "@/lib/trainingTarget";
 import { findOrgDepartment } from "@/server/departments";
 import { PRACTICE_VECTORS } from "@/server/attackProfiles";
 import { CUE_LABELS } from "@/server/cues";
+import { workspaceForMember } from "@/server/orgWorkspace";
 import type { CampaignFocus } from "@/db";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +126,14 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     );
     if (unknownVector) {
       return error(400, `Unknown practice vector: ${unknownVector}`);
+    }
+    // A channel the organisation does not train on is refused by practice, so
+    // a campaign focused on it could never be completed.
+    const allowed = (await workspaceForMember(admin.orgId))?.practiceVectors ?? [];
+    const disallowedVector =
+      allowed.length > 0 ? vectors.find((v) => !(allowed as readonly string[]).includes(v)) : undefined;
+    if (disallowedVector) {
+      return error(400, `Your organisation does not train on ${disallowedVector}`);
     }
     const unknownCue = cues.find((c) => !(c in CUE_LABELS));
     if (unknownCue) {

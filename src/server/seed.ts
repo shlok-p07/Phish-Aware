@@ -57,10 +57,11 @@ async function runSeed(): Promise<void> {
   // Matched on content rather than replaced wholesale, because this collection
   // also accumulates AI-generated scenarios that must survive, and because a
   // library scenario already sitting in someone's attempt history has to keep
-  // its id. $setOnInsert only, so an existing seed is left completely alone.
+  // its id. Content is $setOnInsert, so an existing seed keeps its text; only
+  // targetRoles (routing, not content) is kept current -- see below.
   const scenarios = await scenariosCollection();
   const seedResult = await scenarios.bulkWrite(
-    SEED_SCENARIOS.map((s) => {
+    SEED_SCENARIOS.map(({ targetRoles, ...s }) => {
       const id = new ObjectId();
       return {
         updateOne: {
@@ -71,6 +72,13 @@ async function runSeed(): Promise<void> {
             subject: s.subject,
           },
           update: {
+            // The one exception to insert-once. Who a scenario is for is
+            // routing, not content, and every database seeded before it existed
+            // holds these rows untagged -- so with $setOnInsert alone, the
+            // developer and help-desk scenarios would have kept reaching every
+            // department everywhere except a fresh install. Unchanged values
+            // are a no-op write, so this does not churn on boot.
+            $set: { targetRoles: targetRoles ?? [] },
             $setOnInsert: {
               ...s,
               _id: id,
